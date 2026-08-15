@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>HLS Downloader</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="app-header">
+    <h1>HLS Downloader</h1>
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="streams" role="tab" aria-selected="true">Streams</button>
+      <button class="tab-btn" data-tab="history" role="tab" aria-selected="false">History</button>
+      <button class="tab-btn" data-tab="settings" role="tab" aria-selected="false">Settings</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="tab-streams" class="tab-panel active">
+      <div class="list-toolbar">
+        <button id="clear-streams-btn" class="secondary-btn danger-btn">Clear list</button>
+      </div>
+      <div id="streams-empty" class="empty-state">
+        No HLS streams detected yet. Browse to a page that plays video and
+        this list will populate automatically.
+      </div>
+      <ul id="streams-list" class="item-list"></ul>
+    </section>
+
+    <section id="tab-history" class="tab-panel">
+      <div class="list-toolbar">
+        <button id="clear-history-btn" class="secondary-btn danger-btn">Clear history</button>
+      </div>
+      <div id="history-empty" class="empty-state">No downloads yet.</div>
+      <ul id="history-list" class="item-list"></ul>
+    </section>
+
+    <section id="tab-settings" class="tab-panel">
+      <label class="field">
+        <span>Max concurrent segment fetches</span>
+        <input id="setting-concurrency" type="number" min="1" max="32" step="1" />
+      </label>
+
+      <label class="field">
+        <span>Filename template</span>
+        <input id="setting-filename" type="text" spellcheck="false" />
+        <small>Placeholders: {tabTitle}, {timestamp}, {hostname}</small>
+      </label>
+
+      <label class="field">
+        <span>Variant selection strategy</span>
+        <select id="setting-variant-strategy">
+          <option value="highest-bandwidth">Highest bandwidth (automatic)</option>
+          <option value="prompt-user">Ask me every time</option>
+        </select>
+      </label>
+
+      <label class="field field-checkbox">
+        <input id="setting-prompt-save-location" type="checkbox" />
+        <span>Ask where to save every download</span>
+        <small>Shows the browser's Save As dialog instead of saving straight to your Downloads folder.</small>
+      </label>
+
+      <details id="settings-advanced" class="advanced-section">
+        <summary>Advanced (network retry tuning)</summary>
+        <div class="advanced-body">
+          <label class="field">
+            <span>Segment retry attempts (non-rate-limit errors)</span>
+            <input id="setting-segment-max-retries" type="number" min="0" max="10" step="1" />
+            <small>Retries for a genuine error (404, 500, network failure) before the whole download fails.</small>
+          </label>
+
+          <label class="field">
+            <span>Segment retry base delay (ms)</span>
+            <input id="setting-segment-retry-base-delay" type="number" min="100" max="10000" step="100" />
+            <small>Starting delay before the first retry; doubles each attempt.</small>
+          </label>
+
+          <label class="field">
+            <span>Rate-limit (429) default backoff (ms)</span>
+            <input id="setting-ratelimit-default-backoff" type="number" min="500" max="60000" step="500" />
+            <small>Used when the server sends no Retry-After header. Doubles on repeated 429s, up to the cap below.</small>
+          </label>
+
+          <label class="field">
+            <span>Rate-limit (429) max backoff (ms)</span>
+            <input id="setting-ratelimit-max-backoff" type="number" min="1000" max="300000" step="1000" />
+            <small>Upper cap on any single wait, even from a large Retry-After value.</small>
+          </label>
+
+          <label class="field">
+            <span>Rate-limit (429) max retry attempts</span>
+            <input id="setting-ratelimit-max-retries" type="number" min="1" max="20" step="1" />
+            <small>More generous than the retry budget above — 429 means "slow down," not "broken."</small>
+          </label>
+        </div>
+      </details>
+
+      <button id="settings-save" class="primary-btn">Save settings</button>
+      <div id="settings-saved-note" class="saved-note" hidden>Saved.</div>
+    </section>
+  </main>
+
+  <!-- Variant picker dialog, shown when a master playlist needs a manual choice
+       and settings.variantStrategy === "prompt-user". -->
+  <dialog id="variant-dialog">
+    <h2>Choose a quality</h2>
+    <ul id="variant-choice-list" class="item-list"></ul>
+    <button id="variant-dialog-cancel" class="secondary-btn">Cancel</button>
+  </dialog>
+
+  <template id="stream-row-template">
+    <li class="item-row">
+      <div class="item-main">
+        <div class="item-url"></div>
+        <div class="item-meta">
+          <span class="item-tab"></span>
+          <span class="item-time"></span>
+          <span class="item-count-badge"></span>
+        </div>
+        <div class="item-progress" hidden>
+          <div class="progress-bar"><div class="progress-fill"></div></div>
+          <div class="progress-label"></div>
+        </div>
+        <div class="item-rename-row" hidden>
+          <span class="item-filename-display"></span>
+          <button class="rename-btn secondary-btn" type="button">Rename</button>
+        </div>
+        <div class="item-error" hidden></div>
+      </div>
+      <div class="item-actions">
+        <button class="download-btn primary-btn">Download</button>
+        <button class="stop-save-btn secondary-btn" hidden>Stop &amp; Save</button>
+        <button class="retry-btn secondary-btn" hidden>Retry</button>
+      </div>
+    </li>
+  </template>
+
+  <template id="history-row-template">
+    <li class="item-row">
+      <div class="item-main">
+        <div class="item-filename-row">
+          <div class="item-filename"></div>
+          <span class="item-status-badge"></span>
+        </div>
+        <div class="item-meta">
+          <span class="item-size"></span>
+          <span class="item-time"></span>
+        </div>
+        <div class="item-local-path" hidden></div>
+        <div class="item-source-url"></div>
+        <div class="item-error" hidden></div>
+      </div>
+      <div class="item-actions">
+        <button class="show-folder-btn secondary-btn" hidden>Show in folder</button>
+        <button class="open-file-btn secondary-btn" hidden>Open</button>
+      </div>
+    </li>
+  </template>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

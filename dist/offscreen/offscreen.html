@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>HLS Downloader — offscreen</title>
+</head>
+<body>
+  <!--
+    This document is never shown to the user (chrome.offscreen). It exists
+    purely to provide a persistent DOM-having context for the Download
+    Orchestrator (fetch/decrypt pipeline) and to host the Mux Worker, per
+    spec §6.3. Do not add visible UI here.
+  -->
+  <script type="module" src="orchestrator.js"></script>
+</body>
+</html>

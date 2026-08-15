@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "HLS Downloader",
+  "version": "0.1.0",
+  "description": "Detects .m3u8 streams and downloads them as a single MP4 using WebAssembly FFmpeg (libav.js).",
+  "minimum_chrome_version": "108",
+  "permissions": [
+    "webRequest",
+    "storage",
+    "downloads",
+    "tabs",
+    "offscreen"
+  ],
+  "host_permissions": ["<all_urls>"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_title": "HLS Downloader"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  },
+  "icons": {
+    "128": "icons/icon-128.png"
+  }
+}
